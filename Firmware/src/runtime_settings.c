@@ -123,6 +123,24 @@ static bool divecan_identity_valid(DiveCANIdentity_t val)
     return val < DIVECAN_IDENTITY_COUNT;
 }
 
+#ifdef CONFIG_BAILOUT_STANDBY
+const uint8_t dil_fo2_options[DIL_FO2_OPTION_COUNT] = {
+    DIL_FO2_DEFAULT_PCT, 25U, 28U, 32U, 18U, 15U, 12U, 10U
+};
+
+static bool dil_fo2_valid(uint8_t pct)
+{
+    bool found = false;
+
+    for (size_t i = 0; i < DIL_FO2_OPTION_COUNT; ++i) {
+        if (dil_fo2_options[i] == pct) {
+            found = true;
+        }
+    }
+    return found;
+}
+#endif
+
 /**
  * @brief Check whether a candidate PID gain is finite and within bounds
  *
@@ -173,6 +191,11 @@ bool runtime_settings_validate(const RuntimeSettings_t *s)
     else if (!divecan_identity_valid(s->divecan_identity)) {
         result = false;
     }
+#ifdef CONFIG_BAILOUT_STANDBY
+    else if (!dil_fo2_valid(s->dil_fo2_pct)) {
+        result = false;
+    }
+#endif
     else
     {
 #ifndef CONFIG_HAS_O2_SOLENOID
@@ -252,6 +275,17 @@ static void load_identity(settings_read_cb cb, void *arg, RuntimeSettings_t *cac
     }
 }
 
+#ifdef CONFIG_BAILOUT_STANDBY
+static void load_dil_fo2(settings_read_cb cb, void *arg, RuntimeSettings_t *cached)
+{
+    uint8_t val = 0U;
+    ssize_t got = cb(arg, &val, sizeof(val));
+    if ((sizeof(val) == (size_t)got) && dil_fo2_valid(val)) {
+        cached->dil_fo2_pct = val;
+    }
+}
+#endif
+
 static void load_bcst(settings_read_cb cb, void *arg, RuntimeSettings_t *cached)
 {
     bool vals[CELL_MAX_COUNT] = {0};
@@ -310,6 +344,11 @@ static Status_t settings_set(const char *name, size_t len,
     else if (0 == strcmp(name, "ident")) {
         load_identity(read_cb, cb_arg, cached);
     }
+#ifdef CONFIG_BAILOUT_STANDBY
+    else if (0 == strcmp(name, "dil")) {
+        load_dil_fo2(read_cb, cb_arg, cached);
+    }
+#endif
     else
     {
         rc = -ENOENT;
@@ -425,8 +464,7 @@ Status_t runtime_settings_save(const RuntimeSettings_t *s)
         uint8_t bat_val = (uint8_t)s->battery_type;
         uint8_t ident_val = (uint8_t)s->divecan_identity;
 
-        enum { SAVE_FIELD_COUNT = 9 };
-        const Status_t rc_codes[SAVE_FIELD_COUNT] = {
+        const Status_t rc_codes[] = {
             ext_flash_settings_save_one(SETTINGS_SUBTREE "/ppo2",
                              &ppo2_val, sizeof(ppo2_val)),
             ext_flash_settings_save_one(SETTINGS_SUBTREE "/cal",
@@ -447,6 +485,10 @@ Status_t runtime_settings_save(const RuntimeSettings_t *s)
                              sizeof(s->enforce_broadcast)),
             ext_flash_settings_save_one(SETTINGS_SUBTREE "/ident",
                              &ident_val, sizeof(ident_val)),
+#ifdef CONFIG_BAILOUT_STANDBY
+            ext_flash_settings_save_one(SETTINGS_SUBTREE "/dil",
+                             &s->dil_fo2_pct, sizeof(s->dil_fo2_pct)),
+#endif
         };
 
         Status_t first_err = 0;
@@ -525,6 +567,13 @@ Status_t runtime_settings_save_field(RuntimeSettingField_t field)
                                   &v, sizeof(v));
             break;
         }
+#ifdef CONFIG_BAILOUT_STANDBY
+        case RT_FIELD_DIL_FO2:
+            rc = ext_flash_settings_save_one(SETTINGS_SUBTREE "/dil",
+                                  &cached->dil_fo2_pct,
+                                  sizeof(cached->dil_fo2_pct));
+            break;
+#endif
         default:
             rc = -EINVAL;
             break;
@@ -600,3 +649,10 @@ DiveCANIdentity_t runtime_settings_get_divecan_id(void)
 {
     return getCached()->divecan_identity;
 }
+
+#ifdef CONFIG_BAILOUT_STANDBY
+uint8_t runtime_settings_get_dil_fo2_pct(void)
+{
+    return getCached()->dil_fo2_pct;
+}
+#endif

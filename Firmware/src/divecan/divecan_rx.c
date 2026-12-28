@@ -36,6 +36,9 @@
 #endif
 #include "calibration.h"
 #include "runtime_settings.h"
+#ifdef CONFIG_BAILOUT_STANDBY
+#include "bailout_standby.h"
+#endif
 #include "errors.h"
 #include "common.h"
 #include "heartbeat.h"
@@ -715,7 +718,11 @@ static void RespSetpoint(const DiveCANMessage_t *message)
     /* Clamp to the valid 0.40–1.60 bar range: an out-of-spec handset request must
      * never drive the loop to an unsafe setpoint (see runtime_settings.h). */
     PPO2_t setpoint = clamp_setpoint_cb(message->data[0]);
-    zbus_pub_checked(&chan_setpoint, &setpoint, K_MSEC(ZBUS_PUB_TIMEOUT_MS));
+    PPO2_t active = setpoint;
+#ifdef CONFIG_BAILOUT_STANDBY
+    active = bailout_standby_filter(setpoint);
+#endif
+    zbus_pub_checked(&chan_setpoint, &active, K_MSEC(ZBUS_PUB_TIMEOUT_MS));
     /* Diver-commanded mirror: drives the setpoint-change flush. The
      * handset-loss failsafe deliberately does not publish here. */
     zbus_pub_checked(&chan_setpoint_cmd, &setpoint, K_MSEC(ZBUS_PUB_TIMEOUT_MS));

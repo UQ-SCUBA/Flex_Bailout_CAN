@@ -140,6 +140,20 @@ config ALARM
 	  Enable the generic alarm-state channel. Select this from each alert
 	  consumer so alarm producers remain independent of output hardware.
 
+config BAILOUT_STANDBY
+	bool "Bailout standby, switched on from the handset menu"
+	default n
+	depends on HAS_O2_SOLENOID
+	help
+	  Adds "Bailout" and "Dil O2" rows to the handset menu. With Bailout
+	  On, the controller of an idle unit is held at 0.19 bar until loop
+	  PPO2 falls below 80% of the diluent PPO2 at the current depth, or
+	  below a depth-dependent floor, for 3 seconds. Changing the
+	  handset setpoint also wakes it. The unit then controls to the
+	  handset setpoint. Off after every restart. A backup for a missed
+	  setpoint change, not a replacement for waking the unit before
+	  breathing it.
+
 config POSEIDON_ACCESSORIES
 	bool "Poseidon HUD and battery I2C accessories"
 	default n
@@ -429,6 +443,7 @@ menu "Handset Menu"
 #   0 FW Commit   1 PPO2 Mode   2 Cal Mode    3 DepthComp
 #   4 PID Kp      5 PID Ki      6 PID Kd      7 Battery
 #   8 C1 Bcst     9 C2 Bcst    10 C3 Bcst    11 CAN ID
+#  12 Dil O2    13 Bailout (only with CONFIG_BAILOUT_STANDBY)
 #
 # -1 leaves a slot empty. A slot naming a setting absent from this build is
 # silently skipped. Defaults reproduce the historical order (0,1,2,3,4), so

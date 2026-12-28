@@ -32,6 +32,9 @@
 #ifdef CONFIG_ALARM
 #include "alarm.h"
 #endif
+#ifdef CONFIG_BAILOUT_STANDBY
+#include "bailout_standby.h"
+#endif
 #ifdef CONFIG_POSEIDON_ACCESSORIES
 #include "poseidon_accessories.h"
 #endif
@@ -1134,6 +1137,19 @@ static bool handleControlStateDID(uint16_t did, uint8_t *buf,
 #else
         result = false;
         break;
+#endif
+
+#ifdef CONFIG_BAILOUT_STANDBY
+    case UDS_DID_BAILOUT_STANDBY:
+    {
+        BsSnapshot_t snap = {0};
+
+        BUILD_ASSERT(sizeof(snap) == 8U, "0xF206 is an 8-byte record");
+        bailout_standby_get_snapshot(&snap);
+        (void)memcpy(buf, &snap, sizeof(snap)); /* little-endian target */
+        *len = sizeof(snap);
+        break;
+    }
 #endif
 
     case UDS_DID_DUTY_CYCLE:

@@ -63,6 +63,9 @@ _SETTING_STORAGE_LABELS = [
     "C3 Bcst",     # 10 + 2 (CELL_MAX_COUNT == 3)
     "CAN ID",      # 11 SETTING_INDEX_DIVECAN_IDENTITY
 ]
+# 12 SETTING_INDEX_DIL_FO2 and 13 SETTING_INDEX_BAILOUT, only with
+# CONFIG_BAILOUT_STANDBY
+_BAILOUT_STANDBY_LABELS = ["Dil O2", "Bailout"]
 # Number of handset menu-order slots (CONFIG_MENU_ORDER_1..N). Mirrors
 # MENU_CONFIG_SLOTS in uds_settings.c.
 _MENU_CONFIG_SLOTS = 5
@@ -90,6 +93,8 @@ def settings_block(cfg) -> dict:
     HIL rig resolves setting indices by LABEL from the flashed binary's own menu
     order instead of hard-coding wire indices that a variant can reorder."""
     labels = list(_SETTING_STORAGE_LABELS)
+    if is_set(cfg, "CONFIG_BAILOUT_STANDBY"):
+        labels.extend(_BAILOUT_STANDBY_LABELS)
     count = len(labels)
     # CONFIG_MENU_ORDER_n defaults mirror the Kconfig defaults / the C #ifndef
     # fallbacks (identity for the leading slots: slot n -> storage n-1).

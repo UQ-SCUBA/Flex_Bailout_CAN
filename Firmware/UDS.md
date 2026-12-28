@@ -177,6 +177,7 @@ See [OTA Pipeline](#ota-pipeline) for the full state machine.
 | 0xF203 | 1     | uint8    | R         | Cells valid bitfield (bit 0 = cell 1, etc.)              |
 | 0xF204 | 4     | uint32   | R         | Active generic alarm-reason bitmask                       |
 | 0xF205 | 28    | struct   | R         | Coherent voter snapshot (layout below)                  |
+| 0xF206 | 8     | struct   | R         | Bailout standby: u8 state (0 off, 1 asleep, 2 awake), u8 wake reason (1 diluent, 2 floor, 3 setpoint changed, 4 override), u8 faults (b0 PPO2, b1 pressure), u8 diluent %, u16 LE threshold mbar, u16 LE pressure mbar. Only with CONFIG_BAILOUT_STANDBY |
 | 0xF210 | 4     | float32  | R         | Solenoid duty cycle (0.0–1.0)                            |
 | 0xF211 | 4     | float32  | R         | PID integral accumulator                                 |
 | 0xF212 | 2     | uint16   | R         | PID saturation event counter                             |

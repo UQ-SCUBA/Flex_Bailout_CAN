@@ -192,6 +192,15 @@ typedef enum {
 #define DIVECAN_IDENTITY_DEFAULT DIVECAN_IDENTITY_SOLO
 #endif
 
+#ifdef CONFIG_BAILOUT_STANDBY
+/* ---- Diluent O2 for bailout standby ----
+ * Percent. The handset steps through these in order. After a value that is too
+ * low the unit wakes late, so the default is first and hypoxic mixes are last. */
+#define DIL_FO2_OPTION_COUNT 8U
+#define DIL_FO2_DEFAULT_PCT  21U
+extern const uint8_t dil_fo2_options[DIL_FO2_OPTION_COUNT];
+#endif
+
 /* ---- PID Gain bounds ----
  * Used for both UDS write validation and post-load NVS validation.
  * The upper bound is a sanity guard against malformed / corrupted writes —
@@ -228,7 +237,16 @@ typedef struct {
     BatteryType_t battery_type;         /**< Battery chemistry, drives low-battery threshold */
     bool enforce_broadcast[CELL_MAX_COUNT]; /**< Per-cell: force the UART cell into broadcast at boot */
     DiveCANIdentity_t divecan_identity; /**< DiveCAN device type announced on the bus (boot-applied) */
+#ifdef CONFIG_BAILOUT_STANDBY
+    uint8_t dil_fo2_pct;                /**< Diluent O2 percent for bailout standby */
+#endif
 } RuntimeSettings_t;
+
+#ifdef CONFIG_BAILOUT_STANDBY
+#define DIL_FO2_INIT .dil_fo2_pct = DIL_FO2_DEFAULT_PCT,
+#else
+#define DIL_FO2_INIT
+#endif
 
 #define RUNTIME_SETTINGS_DEFAULT {                                       \
     .ppo2_control_mode = PPO2_CONTROL_MODE_DEFAULT,                    \
@@ -240,6 +258,7 @@ typedef struct {
     .battery_type = BATTERY_TYPE_DEFAULT,                             \
     .enforce_broadcast = {0},                                        \
     .divecan_identity = DIVECAN_IDENTITY_DEFAULT,                     \
+    DIL_FO2_INIT                                                       \
 }
 
 /* ---- Validation ---- */
@@ -287,6 +306,7 @@ typedef enum {
     RT_FIELD_BATTERY,   /**< battery_type -> "rt/bat" */
     RT_FIELD_BCST,      /**< enforce_broadcast[] -> "rt/bcst" (whole array, one key) */
     RT_FIELD_IDENTITY,  /**< divecan_identity -> "rt/ident" */
+    RT_FIELD_DIL_FO2,   /**< dil_fo2_pct -> "rt/dil" (CONFIG_BAILOUT_STANDBY) */
 } RuntimeSettingField_t;
 
 /**
@@ -375,5 +395,10 @@ CalibrationMode_t runtime_settings_get_calibration_mode(void);
  *         if the settings cache has not been initialised yet.
  */
 DiveCANIdentity_t runtime_settings_get_divecan_id(void);
+
+#ifdef CONFIG_BAILOUT_STANDBY
+/** @brief Return the cached diluent O2 percentage (no NVS access). */
+uint8_t runtime_settings_get_dil_fo2_pct(void);
+#endif
 
 #endif

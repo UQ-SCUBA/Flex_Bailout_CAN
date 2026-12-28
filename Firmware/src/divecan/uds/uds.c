@@ -23,6 +23,9 @@
 #include "oxygen_cell_types.h"
 #include "calibration.h"
 #include "runtime_settings.h"
+#ifdef CONFIG_BAILOUT_STANDBY
+#include "bailout_standby.h"
+#endif
 #include "ppo2_control.h"
 #include "ppo2_autotune.h"
 #include "solenoid_roles.h"
@@ -954,7 +957,11 @@ static bool writeSetpointDID(UDSContext_t *ctx, const uint8_t *request_data,
         /* Clamp to the valid 0.40–1.60 bar range (see runtime_settings.h) so an
          * out-of-range write can never apply an unsafe setpoint. */
         PPO2_t ppo2 = clamp_setpoint_cb(request_data[UDS_DATA_IDX]);
-        zbus_pub_checked(&chan_setpoint, &ppo2, K_MSEC(UDS_ZBUS_PUB_TIMEOUT_MS));
+        PPO2_t active = ppo2;
+#ifdef CONFIG_BAILOUT_STANDBY
+        active = bailout_standby_filter(ppo2);
+#endif
+        zbus_pub_checked(&chan_setpoint, &active, K_MSEC(UDS_ZBUS_PUB_TIMEOUT_MS));
         /* Diver-commanded mirror: drives the setpoint-change flush (the
          * handset-loss failsafe publishes only chan_setpoint). */
         zbus_pub_checked(&chan_setpoint_cmd, &ppo2, K_MSEC(UDS_ZBUS_PUB_TIMEOUT_MS));

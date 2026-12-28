@@ -27,6 +27,9 @@
 #include "alarm.h"
 #include "divecan_channels.h"   /* chan_setpoint, for the alarm threshold */
 #endif
+#ifdef CONFIG_BAILOUT_STANDBY
+#include "bailout_standby_service.h"
+#endif
 
 LOG_MODULE_REGISTER(consensus, LOG_LEVEL_INF);
 
@@ -116,6 +119,11 @@ static void consensus_thread_fn(void *p1, void *p2, void *p3)
         ConsensusMsg_t result = consensus_calculate(
             cells, CONFIG_CELL_COUNT, now, staleness);
 
+#ifdef CONFIG_BAILOUT_STANDBY
+        /* Before the alarm check, so a wake-up restores the normal low-PPO2
+         * threshold in the same pass. */
+        bailout_standby_run(cells, &result);
+#endif
 #ifdef CONFIG_ALARM
         /* Read the active setpoint so the alarm can apply the hypoxic-diluent
          * (0.19 bar) low-threshold exception. Seed a non-hypoxic default so a

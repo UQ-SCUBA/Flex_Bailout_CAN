@@ -14,6 +14,9 @@
 
 #include "uds_settings.h"
 #include "runtime_settings.h"
+#ifdef CONFIG_BAILOUT_STANDBY
+#include "bailout_standby.h"
+#endif
 #include "errors.h"
 
 LOG_MODULE_REGISTER(uds_settings, LOG_LEVEL_INF);
@@ -39,7 +42,13 @@ LOG_MODULE_REGISTER(uds_settings, LOG_LEVEL_INF);
  * <= 15 so it still fits the option-label DID's high-nibble packing. */
 #define SETTING_INDEX_DIVECAN_IDENTITY  SETTING_INDEX_CELL_BCST_END
 
+#ifdef CONFIG_BAILOUT_STANDBY
+#define SETTING_INDEX_DIL_FO2 (SETTING_INDEX_DIVECAN_IDENTITY + 1U)
+#define SETTING_INDEX_BAILOUT (SETTING_INDEX_DIL_FO2 + 1U)
+#define SETTING_COUNT        (SETTING_INDEX_BAILOUT + 1U)
+#else
 #define SETTING_COUNT        (SETTING_INDEX_DIVECAN_IDENTITY + 1U)
+#endif
 
 /* True if @p idx addresses a per-cell enforce-broadcast setting; if so, sets
  * *cell to the zero-based cell number. */
@@ -122,6 +131,15 @@ static const char * const identityOptions[IDENTITY_OPTION_COUNT] = {
     "OBOE",
     NULL
 };
+
+#ifdef CONFIG_BAILOUT_STANDBY
+/* Percent O2. Order MUST match dil_fo2_options[] in runtime_settings.c. */
+static const char * const dilFo2Labels[] = {
+    "21", "25", "28", "32", "18", "15", "12", "10", NULL
+};
+BUILD_ASSERT(ARRAY_SIZE(dilFo2Labels) == (DIL_FO2_OPTION_COUNT + 1U),
+             "one label per diluent option");
+#endif
 
 /* Settings definitions array */
 static const SettingDefinition_t settings[SETTING_COUNT] = {
@@ -234,6 +252,27 @@ static const SettingDefinition_t settings[SETTING_COUNT] = {
         .options = identityOptions,
         .option_count = (uint8_t)DIVECAN_IDENTITY_COUNT
     },
+#ifdef CONFIG_BAILOUT_STANDBY
+    /* Index 12: diluent O2 percent for bailout standby */
+    {
+        .label = "Dil O2",
+        .kind = SETTING_KIND_TEXT,
+        .editable = true,
+        .max_value = DIL_FO2_OPTION_COUNT - 1U,
+        .options = dilFo2Labels,
+        .option_count = DIL_FO2_OPTION_COUNT
+    },
+    /* Index 13: bailout standby. RAM only, like the Page selector: it is Off
+     * after every restart and goes back to Off when the unit wakes. */
+    {
+        .label = "Bailout",
+        .kind = SETTING_KIND_TEXT,
+        .editable = true,
+        .max_value = 1,
+        .options = boolOptions,
+        .option_count = 2
+    },
+#endif
 };
 
 /* The per-cell broadcast settings block above hard-codes one entry per cell. */
@@ -257,6 +296,10 @@ BUILD_ASSERT(SETTING_INDEX_PID_KD         == 6U, "PID Kd must be storage index 6
 BUILD_ASSERT(SETTING_INDEX_BATTERY_TYPE   == 7U, "Battery must be storage index 7");
 BUILD_ASSERT(SETTING_INDEX_CELL_BCST_BASE == 8U, "Cell-broadcast block must start at storage index 8");
 BUILD_ASSERT(SETTING_INDEX_DIVECAN_IDENTITY == 11U, "CAN ID must be storage index 11");
+#ifdef CONFIG_BAILOUT_STANDBY
+BUILD_ASSERT(SETTING_INDEX_DIL_FO2 == 12U, "Dil O2 must be storage index 12");
+BUILD_ASSERT(SETTING_INDEX_BAILOUT == 13U, "Bailout must be storage index 13");
+#endif
 
 /* ---- Handset menu order (per-variant, CONFIG_MENU_ORDER_n) ----
  * These configured storage indices lead the complete flat order. The paged
@@ -473,6 +516,20 @@ uint64_t UDS_GetSettingValue(uint8_t index)
         case SETTING_INDEX_DIVECAN_IDENTITY:
             result = (uint64_t)rs.divecan_identity;
             break;
+#ifdef CONFIG_BAILOUT_STANDBY
+        case SETTING_INDEX_DIL_FO2:
+            for (uint8_t i = 0U; i < DIL_FO2_OPTION_COUNT; ++i) {
+                if (dil_fo2_options[i] == rs.dil_fo2_pct) {
+                    result = i;
+                }
+            }
+            break;
+        case SETTING_INDEX_BAILOUT:
+            if (bailout_standby_is_enabled()) {
+                result = 1U;
+            }
+            break;
+#endif
         default:
             OP_ERROR_DETAIL(OP_ERR_CONFIG, index);
             break;
@@ -541,6 +598,15 @@ bool UDS_SetSettingValue(uint8_t index, uint64_t value)
             case SETTING_INDEX_DIVECAN_IDENTITY:
                 rs.divecan_identity = (DiveCANIdentity_t)value;
                 break;
+#ifdef CONFIG_BAILOUT_STANDBY
+            case SETTING_INDEX_DIL_FO2:
+                /* value <= max_value was checked above */
+                rs.dil_fo2_pct = dil_fo2_options[value];
+                break;
+            case SETTING_INDEX_BAILOUT:
+                bailout_standby_set_enabled(value != 0U);
+                break;
+#endif
             default:
                 break;
             }
@@ -580,6 +646,9 @@ static bool setting_index_to_field(uint8_t index, RuntimeSettingField_t *field)
         case SETTING_INDEX_PID_KD:       *field = RT_FIELD_KD;      break;
         case SETTING_INDEX_BATTERY_TYPE: *field = RT_FIELD_BATTERY; break;
         case SETTING_INDEX_DIVECAN_IDENTITY: *field = RT_FIELD_IDENTITY; break;
+#ifdef CONFIG_BAILOUT_STANDBY
+        case SETTING_INDEX_DIL_FO2:      *field = RT_FIELD_DIL_FO2;  break;
+#endif
         default:                         ok = false;                break;
         }
     }
@@ -611,6 +680,11 @@ bool UDS_SaveSettingValue(uint8_t index, uint64_t value)
     } else {
         uint8_t storage = menu_to_storage(index);
         RuntimeSettingField_t field = RT_FIELD_PPO2;
+#ifdef CONFIG_BAILOUT_STANDBY
+        if (storage == SETTING_INDEX_BAILOUT) {
+            result = true; /* applied above; deliberately never stored */
+        } else
+#endif
         if (!setting_index_to_field(storage, &field)) {
             OP_ERROR_DETAIL(OP_ERR_CONFIG, index);
         } else if (0 == runtime_settings_save_field(field)) {
@@ -657,7 +731,11 @@ const char *UDS_GetSettingOptionLabel(uint8_t settingIndex,
 #define MENU_PROPERTIES_PER_PAGE 4U
 #define MENU_PAGE_COUNT ((SETTING_COUNT + MENU_PROPERTIES_PER_PAGE - 1U) / MENU_PROPERTIES_PER_PAGE)
 static uint8_t menuPage;
+#ifdef CONFIG_BAILOUT_STANDBY
+static const char * const menuPageLabels[] = { "1", "2", "3", "4" };
+#else
 static const char * const menuPageLabels[] = { "1", "2", "3" };
+#endif
 BUILD_ASSERT(MENU_PAGE_COUNT == ARRAY_SIZE(menuPageLabels),
              "update page labels when adding settings");
 static const SettingDefinition_t menuPageSetting = {

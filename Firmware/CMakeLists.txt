@@ -236,6 +236,9 @@ target_sources(app PRIVATE
     src/device_current.c
 )
 target_sources_ifdef(CONFIG_ALARM app PRIVATE src/alarm.c)
+target_sources_ifdef(CONFIG_BAILOUT_STANDBY app PRIVATE
+    src/bailout_standby.c
+    src/bailout_standby_service.c)
 target_sources_ifdef(CONFIG_POSEIDON_ACCESSORIES app PRIVATE
     src/poseidon_accessories.c)
 # The paced thread-analyzer wrapper calls thread_analyzer_run(), which
